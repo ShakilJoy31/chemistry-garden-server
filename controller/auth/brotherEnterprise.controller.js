@@ -704,6 +704,200 @@ const getBrotherEnterpriseStats = async (req, res, next) => {
   }
 };
 
+
+const getUsersForAttendance = async (req, res, next) => {
+  try {
+    const {
+      page = 1,
+      limit = 100,
+      search = "",
+      status = "active",
+    } = req.query;
+
+    const pageNumber = parseInt(page, 10);
+    const limitNumber = parseInt(limit, 10);
+    const offset = (pageNumber - 1) * limitNumber;
+
+    const whereClause = {};
+
+    // Only fetch active users by default
+    if (status) {
+      whereClause.status = status;
+    }
+
+    // Search by name, email, or phone
+    if (search) {
+      whereClause[Op.or] = [
+        { name: { [Op.like]: `%${search}%` } },
+        { email: { [Op.like]: `%${search}%` } },
+        { phoneNo: { [Op.like]: `%${search}%` } },
+      ];
+    }
+
+    const { count, rows: users } = await BrotherEnterprise.findAndCountAll({
+      where: whereClause,
+      limit: limitNumber,
+      offset: offset,
+      order: [["ownerName", "ASC"]],
+      attributes: { exclude: ["password"] },
+    });
+
+    const totalPages = Math.ceil(count / limitNumber);
+
+    return res.status(200).json({
+      success: true,
+      message: "Attendance users retrieved successfully!",
+      data: users,
+      pagination: {
+        totalItems: count,
+        totalPages: totalPages,
+        currentPage: pageNumber,
+        itemsPerPage: limitNumber,
+      },
+    });
+  } catch (error) {
+    console.error("Error getting attendance users:", error);
+    next(error);
+  }
+};
+
+/**
+ * ! CREATE: Add a new user (Super Admin, Manager, or Employee)
+ * Matches the frontend payload: role, ownerName, companyName, etc.
+ */
+const registerEnterprise = async (req, res, next) => {
+  try {
+    const {
+      companyName,
+      ownerName, // The frontend sends 'ownerName' for the user's name
+      phoneNo,
+      email,
+      address,
+      city,
+      state,
+      password,
+      role = "employee", // Default to employee if not sent
+      status = "active",
+    } = req.body;
+
+    // Validate required fields
+    if (!ownerName || !phoneNo || !email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "Name, phone number, email, and password are required!",
+      });
+    }
+
+    // Check for unique email and phone
+    const existingUser = await BrotherEnterprise.findOne({
+      where: { [Op.or]: [{ email }, { phoneNo }] },
+    });
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "Email or phone number is already registered!",
+      });
+    }
+
+    // Create the user
+    const newUser = await BrotherEnterprise.create({
+      companyName: companyName || "N/A",
+      ownerName,
+      phoneNo,
+      email,
+      address: address || "N/A",
+      city: city || "N/A",
+      state: state || "N/A",
+      password,
+      role,
+      status,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "User registered successfully!",
+      data: transformEnterpriseResponse(newUser),
+    });
+  } catch (error) {
+    console.error("Error registering user:", error);
+    next(error);
+  }
+};
+
+/**
+ * ! UPDATE: Edit an existing user
+ */
+const updateUser = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const updateData = req.body;
+
+    const user = await BrotherEnterprise.findByPk(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found!" });
+    }
+
+    // Check for unique email/phone conflicts (excluding self)
+    if (updateData.email || updateData.phoneNo) {
+      const orClause = [];
+      if (updateData.email) orClause.push({ email: updateData.email });
+      if (updateData.phoneNo) orClause.push({ phoneNo: updateData.phoneNo });
+
+      const conflict = await BrotherEnterprise.findOne({
+        where: { [Op.or]: orClause, id: { [Op.ne]: id } },
+      });
+      if (conflict) {
+        return res.status(409).json({ success: false, message: "Email or phone number is already in use!" });
+      }
+    }
+
+    // Update fields
+    await user.update({
+      companyName: updateData.companyName !== undefined ? updateData.companyName : user.companyName,
+      ownerName: updateData.ownerName !== undefined ? updateData.ownerName : user.ownerName,
+      email: updateData.email !== undefined ? updateData.email : user.email,
+      phoneNo: updateData.phoneNo !== undefined ? updateData.phoneNo : user.phoneNo,
+      role: updateData.role !== undefined ? updateData.role : user.role,
+      status: updateData.status !== undefined ? updateData.status : user.status,
+      address: updateData.address !== undefined ? updateData.address : user.address,
+      city: updateData.city !== undefined ? updateData.city : user.city,
+      state: updateData.state !== undefined ? updateData.state : user.state,
+    });
+
+    // Only update password if a new one was provided
+    if (updateData.password) {
+      await user.update({ password: updateData.password });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "User updated successfully!",
+      data: transformEnterpriseResponse(user),
+    });
+  } catch (error) {
+    console.error("Error updating user:", error);
+    next(error);
+  }
+};
+
+/**
+ * ! DELETE: Remove a user
+ */
+const deleteUser = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const user = await BrotherEnterprise.findByPk(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found!" });
+    }
+    await user.destroy();
+    return res.status(200).json({ success: true, message: "User deleted successfully!" });
+  } catch (error) {
+    console.error("Error deleting user:", error);
+    next(error);
+  }
+};
+
 module.exports = {
   createBrotherEnterprise,
   getAllBrotherEnterprises,
@@ -715,4 +909,8 @@ module.exports = {
   checkBrotherEnterpriseCredentials,
   changeBrotherEnterprisePassword,
   getBrotherEnterpriseStats,
+  getUsersForAttendance,
+   registerEnterprise,
+  updateUser,
+  deleteUser
 };
