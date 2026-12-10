@@ -10,7 +10,7 @@ const router = express.Router();
 
 // ── Admin ──
 router.post("/create", verifyJWT, createNotice);
-router.get("/get-all", verifyJWT, getAllNotices);
+router.get("/get-all", getAllNotices);
 router.get("/stats", verifyJWT, getNoticeStats);
 router.get("/get/:id", verifyJWT, getNoticeById);
 router.put("/update/:id", verifyJWT, updateNotice);
