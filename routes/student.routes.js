@@ -3,7 +3,7 @@ const express = require("express");
 const { createStudent, studentLogin, getStudentByStudentId, updateStudent, deleteStudent, updateStudentStatus, changeStudentPassword, updateAttendance, issueCertificate, assignCourseToStudent, getAllStudents, requestNewDeviceLogin, getDeviceLoginRequests, approveDeviceLoginRequest, rejectDeviceLoginRequest } = require("../controller/students/student.controller");
 const verifyJWT = require("../middleware/verifyJWT");
 const { registerStudent, getAllRegisteredStudents, getRegistrationStats, getRegisteredStudentById, approveRegisteredStudent, rejectRegisteredStudent, deleteRegisteredStudent, getApprovedStudentById, updateRegisteredStudent } = require("../controller/students/registered-student.controller");
-const { getAllCourses, getCourseStats, getCourseById, createCourse, updateCourse, deleteCourse } = require("../controller/course/course.controller");
+const { getAllCourses, getCourseStats, getCourseById, createCourse, updateCourse, deleteCourse, getPublicCourses, getPublicCourseById } = require("../controller/course/course.controller");
 const verifyStudentJWT = require("../middleware/verifyStudentJWT");
 const verifyApprovedStudentJWT = require("../middleware/verifyApprovedStudentJWT");
 const router = express.Router();
@@ -82,5 +82,9 @@ router.get("/get-course-by-student/:id", verifyApprovedStudentJWT, getCourseById
 router.post("/create", verifyJWT, createCourse);
 router.put("/update-course/:id", verifyJWT, updateCourse);
 router.delete("/delete-course/:id", verifyJWT, deleteCourse);
+
+// Public routes (no auth)
+router.get("/public/all", getPublicCourses);
+router.get("/public/get-course/:id", getPublicCourseById);
 
 module.exports = router;

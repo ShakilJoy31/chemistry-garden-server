@@ -539,6 +539,123 @@ const getCourseStudents = async (req, res, next) => {
   }
 };
 
+
+
+
+//! Get all public courses (no auth required) - for browsing/listing
+const getPublicCourses = async (req, res, next) => {
+  try {
+    const {
+      page = 1,
+      limit = 10,
+      search = "",
+      category = "",
+      level = "",
+      status = "active", // default: only active courses visible publicly
+    } = req.query;
+
+    const pageNumber = parseInt(page, 10);
+    const limitNumber = parseInt(limit, 10);
+    const offset = (pageNumber - 1) * limitNumber;
+
+    const whereClause = {};
+
+    // Public visitors should only see active courses
+    if (status) {
+      whereClause.status = status;
+    }
+
+    if (search) {
+      whereClause[Op.or] = [
+        { courseName: { [Op.like]: `%${search}%` } },
+        { courseId: { [Op.like]: `%${search}%` } },
+        { description: { [Op.like]: `%${search}%` } },
+        { instructor: { [Op.like]: `%${search}%` } },
+        { category: { [Op.like]: `%${search}%` } },
+      ];
+    }
+
+    if (category) whereClause.category = category;
+    if (level) whereClause.level = level;
+
+    const { count, rows: courses } = await Course.findAndCountAll({
+      where: whereClause,
+      limit: limitNumber,
+      offset,
+      order: [["createdAt", "DESC"]],
+      // Only expose public-safe fields
+      attributes: [
+        "id",
+        "courseId",
+        "courseName",
+        "description",
+        "duration",
+        "durationUnit",
+        "totalFee",
+        "status",
+        "thumbnail",
+        "category",
+        "level",
+        "instructor",
+        "startDate",
+        "endDate",
+      ],
+    });
+
+    const totalPages = Math.ceil(count / limitNumber);
+
+    return res.status(200).json({
+      success: true,
+      message: "Public courses retrieved successfully!",
+      data: courses,
+      pagination: {
+        totalItems: count,
+        totalPages,
+        currentPage: pageNumber,
+        itemsPerPage: limitNumber,
+      },
+    });
+  } catch (error) {
+    console.error("Error getting public courses:", error);
+    next(error);
+  }
+};
+
+
+
+
+//! Get single public course by ID (no auth required)
+//! Returns full course content (materials, syllabus, etc.) so anyone can view the video
+const getPublicCourseById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const course = await Course.findOne({
+      where: { id, status: "active" },
+    });
+
+    if (!course) {
+      return res.status(404).json({
+        success: false,
+        message: "Course not found!",
+      });
+    }
+
+    // NOTE: We intentionally do NOT attach assignedStudents here.
+    // Anyone (even not logged in) can view the course content/video.
+    return res.status(200).json({
+      success: true,
+      message: "Course retrieved successfully!",
+      data: transformCourseResponse(course),
+    });
+  } catch (error) {
+    console.error("Error getting public course:", error);
+    next(error);
+  }
+};
+
+
+
 module.exports = {
   getAllCourses,
   getAvailableCourses,
@@ -548,4 +665,8 @@ module.exports = {
   deleteCourse,
   getCourseStats,
   getCourseStudents,
+
+  getPublicCourses,
+  getPublicCourseById,
+
 };
